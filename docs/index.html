@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predicting truckload spot rates — Spotter AI take-home</title>
+<link rel="stylesheet" href="site.css">
+<script src="data.js"></script>
+</head>
+<body>
+
+<div id="hud"><span class="num" id="hudNum">01</span><span class="sep">·</span><span id="hudName">Intro</span></div>
+<nav id="dots" aria-label="Sections"></nav>
+<div id="tip" aria-hidden="true"></div>
+
+<main id="deck">
+
+  <!-- 1 · Hero -->
+  <section class="slide hero" data-name="Intro">
+    <div class="wrap center">
+      <h1>Predicting truckload spot rates</h1>
+      <p class="sub">Spotter AI · Machine Learning Engineer assessment · Maadhav</p>
+      <div class="stats" id="heroStats"></div>
+      <div class="hint"><span class="arrow">↓</span>&nbsp;press <span class="kbd">↓</span> to step through</div>
+    </div>
+  </section>
+
+  <!-- 2 · The task -->
+  <section class="slide" data-name="The task">
+    <div class="wrap">
+      <h2>The task</h2>
+      <p class="sub">Two tables of loads and one lane to price. The labels stop in October — everything after is a forecast.</p>
+      <div class="cols-2">
+        <div class="stack">
+          <div class="card file-card">
+            <code>train_test.csv</code>
+            <p><span id="nTrain">—</span> labelled loads, Jan–Oct 2025</p>
+          </div>
+          <div class="card file-card">
+            <code>validation.csv</code>
+            <p><span id="nVal">—</span> loads to price, Nov–Dec 2025</p>
+          </div>
+          <div class="card file-card">
+            <code>december_chart_inputs.csv</code>
+            <p>the December chart — one lane, <span id="nDec">—</span> days, only the date changes</p>
+          </div>
+        </div>
+        <div class="card chart-card">
+          <div id="timelineChart" class="chart-mount"></div>
+          <p class="caption">The labels stop in October. This is a forecast, so every check has to respect time.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 · Finding 1 -->
+  <section class="slide" data-name="Trap: quote_signal">
+    <div class="wrap">
+      <div class="kicker">Finding 1</div>
+      <h2><span class="icode">quote_signal</span> is a trap</h2>
+      <p class="sub">It tracks the target almost perfectly in some months, flips sign in others — and is pure noise exactly where we must predict.</p>
+      <div class="cols-quote">
+        <div class="card chart-card">
+          <div class="chart-toolbar">
+            <div class="seg" id="quoteSeg">
+              <button class="on" data-mode="rpm" type="button">vs rate per mile</button>
+              <button data-mode="dist" type="button">vs distance</button>
+            </div>
+            <div class="legend" id="quoteLegend"></div>
+          </div>
+          <div id="quoteChart" class="chart-mount"></div>
+        </div>
+        <div class="stack" style="gap: 20px;">
+          <ul class="bullets">
+            <li>Jan, Feb, Mar, Jun, Sep: a near-exact copy of rate per mile (r ≈ <b id="rDirect">—</b>)</li>
+            <li>Apr, May, Jul, Oct: the same copy with the sign flipped (r ≈ <b id="rInverted">—</b>)</li>
+            <li>Aug and Nov–Dec: pure noise. A model that leans on it fails exactly where we must predict.</li>
+          </ul>
+          <div class="chip decision"><span class="dot dot-coral"></span>Decision: drop <span class="icode" style="font-size: 12px;">quote_signal</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 · Finding 2 -->
+  <section class="slide" data-name="market_index drift">
+    <div class="wrap">
+      <div class="kicker">Finding 2</div>
+      <h2><span class="icode">market_index</span> drifts</h2>
+      <p class="sub">Day to day, rates follow the index. Over the year, the price level trends up while the index cycles — so trees cannot extrapolate it.</p>
+      <div class="card chart-card">
+        <div class="chart-toolbar">
+          <div class="legend" id="dailyLegend"></div>
+        </div>
+        <div id="dailyChart" class="chart-mount"></div>
+      </div>
+      <ul class="bullets trio">
+        <li>Day-to-day, rates follow <span class="icode">market_index</span> — same-day shocks on Apr 16, Jul 25 and Oct 3.</li>
+        <li>But the level drifts: rates trend up about 7.5% a year while the index cycles, so trees map a low index to January prices.</li>
+        <li>Fix: a small linear model for time (<span class="icode">market_index</span> + trend + quarter-end ramp + weekday), trees for the lane.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 5 · Data quality -->
+  <section class="slide" data-name="Data quality">
+    <div class="wrap">
+      <h2>Data quality</h2>
+      <p class="sub">Six issues found by auditing every column — each with a count and a fix.</p>
+      <div class="card table-card">
+        <table class="dq-table">
+          <thead>
+            <tr><th style="width: 32%;">Issue</th><th style="width: 24%;">How many</th><th>Fix</th></tr>
+          </thead>
+          <tbody id="dqBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 · The split -->
+  <section class="slide" data-name="The split">
+    <div class="wrap">
+      <h2>The split</h2>
+      <p class="sub">Every number on this page comes from folds that train on the past and score the next month.</p>
+      <div class="cols-split">
+        <div class="card chart-card">
+          <div id="splitChart" class="chart-mount"></div>
+          <div class="fold-readout" id="foldReadout">Hover or click a row to see that fold's out-of-time MAE.</div>
+        </div>
+        <div class="stack">
+          <div class="card check-card">
+            <h3>Random k-fold</h3>
+            <p><span id="kfMae">—</span> — looks better, but it leaks the future.</p>
+          </div>
+          <div class="card check-card">
+            <h3>Adversarial validation</h3>
+            <p>AUC <span id="aucAll">—</span> with all features, <span id="aucStatic">—</span> without market_index / quote_signal / weekday — the shift lives in the market columns.</p>
+          </div>
+          <div class="card check-card">
+            <h3>City holdout</h3>
+            <p>Hide 8 cities entirely, mimicking the <span id="cityPct">—</span> of Nov–Dec loads from new cities.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 · The model -->
+  <section class="slide" data-name="The model">
+    <div class="wrap">
+      <h2>The model</h2>
+      <p class="sub">A robust linear time model carries the calendar; tree and pretrained lane models carry geography; a small blend combines them.</p>
+      <div class="flow">
+        <div class="fbox">Inputs — one row per load: date, origin &amp; destination coordinates, distance, equipment, weight, market_index</div>
+        <div class="conn-v"></div>
+        <div class="fbox">Cleaning &amp; flags</div>
+        <div class="conn-split"><span class="stub l"></span><span class="stub r"></span></div>
+        <div class="branches">
+          <div class="fbox branch time">
+            <div class="btitle">Time model</div>
+            <div class="bdesc">linear, robust (Huber)</div>
+            <div class="bfeats">market_index · trend · quarter-end ramp × equipment · weekday</div>
+          </div>
+          <div class="fbox branch lane">
+            <div class="btitle">Lane model</div>
+            <div class="bdesc">on the remaining residual</div>
+            <div class="wchips" id="laneChips"></div>
+            <div class="bfeats">coordinates · distance · equipment · weight</div>
+          </div>
+        </div>
+        <div class="conn-merge"><span class="stub l"></span><span class="stub r"></span></div>
+        <div class="fbox">Blend — weights from out-of-time folds</div>
+        <div class="conn-v"></div>
+        <div class="fbox final">log(rate) → $</div>
+      </div>
+      <p class="caption center" style="margin-top: 22px;">Separating time from geography lets the time part extrapolate to Nov–Dec, which trees cannot do.</p>
+    </div>
+  </section>
+
+  <!-- 8 · Comparison ladder -->
+  <section class="slide" data-name="Comparison ladder">
+    <div class="wrap">
+      <h2>The comparison ladder</h2>
+      <p class="sub">Thirteen runs, one protocol: out-of-time folds, scored three ways.</p>
+      <div class="card chart-card">
+        <div class="chart-toolbar">
+          <div class="seg" id="ladderSeg">
+            <button class="on" data-metric="clean" type="button">clean rows</button>
+            <button data-metric="all" type="button">all rows</button>
+            <button data-metric="mape" type="button">MAPE</button>
+          </div>
+          <div class="legend" id="ladderLegend"></div>
+        </div>
+        <div id="ladderChart" class="chart-mount"></div>
+      </div>
+      <div class="chips" id="ladderChips"></div>
+    </div>
+  </section>
+
+  <!-- 9 · Robustness -->
+  <section class="slide" data-name="Robustness">
+    <div class="wrap">
+      <h2>Robustness</h2>
+      <p class="sub">The two ways this forecast can fail: a bad month, and a city the model has never seen.</p>
+      <div class="cols-duo">
+        <div class="card chart-card">
+          <div class="legend" id="foldsLegend" style="margin-bottom: 8px;"></div>
+          <div id="foldsChart" class="chart-mount"></div>
+          <p class="caption">Per-fold out-of-time MAE, Jul–Oct.</p>
+        </div>
+        <div class="card chart-card">
+          <div id="citiesChart" class="chart-mount"></div>
+          <p class="caption">8 cities hidden from training, 3 random draws.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10 · Error by distance -->
+  <section class="slide" data-name="Error by distance">
+    <div class="wrap">
+      <h2>Error by distance</h2>
+      <p class="sub">Dollar error grows with trip length — but as a share of the rate it stays flat.</p>
+      <div class="cols-dist">
+        <div class="card chart-card">
+          <div class="chart-toolbar">
+            <div class="legend" id="distLegend"></div>
+          </div>
+          <div id="distanceChart" class="chart-mount"></div>
+          <p class="caption">Dollar error grows with trip length, but stays about 1.4% of the rate.</p>
+        </div>
+        <div class="stack" id="equipCards"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11 · December chart -->
+  <section class="slide" data-name="December chart">
+    <div class="wrap">
+      <h2>The December chart</h2>
+      <p class="sub">One lane, 31 days, only the date changes.</p>
+      <div class="card chart-card">
+        <div class="chart-toolbar">
+          <div class="legend" id="decLegend"></div>
+          <label class="check"><input type="checkbox" id="miCheck"> show market_index</label>
+        </div>
+        <div id="decChart" class="chart-mount"></div>
+      </div>
+      <div class="cols-dec">
+        <ul class="bullets">
+          <li>Every input except the date is fixed; market_index for each December day comes from validation.csv (an input, not a label).</li>
+          <li>Weekly rhythm follows the daily market_index; the upward drift is the quarter-end ramp learned from Mar, Jun and Sep.</li>
+          <li>Honest limit: no December in training, so no Christmas dip is learned. Real Dec 2025 dry-van spot rates rose about $0.20/mi vs Nov (DAT), consistent in direction.</li>
+        </ul>
+        <div class="card scorer-card" id="scorerCard">
+          <h3>Official score.py output</h3>
+          <img src="../scorer_results/candidate_december.png" alt="Official score.py output for the December chart" onerror="this.closest('.scorer-card').style.display='none'">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12 · What else I tested -->
+  <section class="slide" data-name="What else I tested">
+    <div class="wrap">
+      <h2>What else I tested</h2>
+      <p class="sub">Side experiments — kept only when they earned their place.</p>
+      <div class="trio-cards">
+        <div class="card check-card">
+          <h3>Pretrained time-series model</h3>
+          <p>Chronos-2, zero-shot, on the daily rate level: 1.92% error vs 0.53% for the simple linear time model.</p>
+        </div>
+        <div class="card check-card">
+          <h3>External dataset</h3>
+          <p>HF freight_forwarding, a different domain: same pipeline, stock $243 → blend $230 (−5%), a modest gain on a much noisier problem.</p>
+        </div>
+        <div class="card check-card">
+          <h3>Uncertainty</h3>
+          <p>Conformal intervals hit <span id="cov80">—</span> / <span id="cov90">—</span> coverage for the 80% / 90% targets.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 13 · Code map -->
+  <section class="slide" data-name="Code map">
+    <div class="wrap">
+      <h2>Code map</h2>
+      <p class="sub">Eight modules under <span class="icode">src/spotter_freight/</span>, one command to reproduce everything.</p>
+      <div class="filemap">
+        <div><code>data.py</code><span>loading, cleaning, outlier detection, quote_signal audit</span></div>
+        <div><code>features.py</code><span>coordinate geometry, distance, weight features</span></div>
+        <div><code>temporal.py</code><span>robust linear time model</span></div>
+        <div><code>cv.py</code><span>rolling-origin folds, city holdout, adversarial validation</span></div>
+        <div><code>models.py</code><span>LightGBM, CatBoost, XGBoost, TabM, TabICLv2 + adapter, TabPFN</span></div>
+        <div><code>rl_conformal.py</code><span>blend weights, RL router, conformal intervals</span></div>
+        <div><code>train.py</code><span>runs every check and the full comparison</span></div>
+        <div><code>predict.py</code><span>final predictions + December file</span></div>
+      </div>
+      <div class="codeblock">
+        <div class="cline">uv sync</div>
+        <div class="cline">uv run python -m spotter_freight.train</div>
+        <div class="cline">uv run python -m spotter_freight.predict</div>
+        <div class="cline">uv run python score.py --predictions validation_predictions.csv --december-predictions data/december_chart_inputs.csv</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 14 · Summary -->
+  <section class="slide" data-name="Summary">
+    <div class="wrap narrow center">
+      <h2>Summary</h2>
+      <ol class="numpoints">
+        <li>Found and removed the planted traps: quote_signal leakage, market_index drift, bad rows.</li>
+        <li>Validated the way it will be used: train on the past, test on the next month, plus unseen cities.</li>
+        <li><span>A simple, robust blend: <b id="finalMae">—</b> per load (<b id="finalMape">—</b>) out of time; extras were tested and only kept when they earned it.</span></li>
+      </ol>
+      <div class="footer">
+        <a class="footer-link" href="https://github.com/vhmaadhav/spotter-freight-rate" target="_blank" rel="noopener">github.com/vhmaadhav/spotter-freight-rate</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script src="site.js"></script>
+</body>
+</html>
