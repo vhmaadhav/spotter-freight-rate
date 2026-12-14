@@ -8,7 +8,7 @@ Solution to the Spotter AI Machine Learning Engineer assessment: predict `posted
 |---|---|
 | Report (PDF, LaTeX) | [`reports/spotter_freight_report.pdf`](reports/spotter_freight_report.pdf) |
 | Slides | [`slides/spotter_freight_slides.pptx`](slides/spotter_freight_slides.pptx) |
-| Interactive walkthrough | [`docs/index.html`](docs/index.html) (open locally, or via GitHub Pages) |
+| Interactive walkthrough | [vhmaadhav.github.io/spotter-freight-rate/docs](https://vhmaadhav.github.io/spotter-freight-rate/docs/) (source: [`docs/`](docs/)) |
 | Predictions | [`validation_predictions.csv`](validation_predictions.csv) |
 | December chart from `score.py` | [`scorer_results/candidate_december.png`](scorer_results/candidate_december.png) |
 
