@@ -1,0 +1,19 @@
+# data: assessment files are Spotter's; place them in data/ (see README)
+data/*.csv
+assessment/
+models/
+scorer_results/
+*.parquet
+notebooks/*.csv
+# python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+catboost_info/
+.DS_Store
+
+# scraped research sources (third-party content)
+/*.md
+!README.md
+docs/sources/

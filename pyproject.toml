@@ -1,0 +1,20 @@
+[project]
+name = "spotter-freight"
+version = "0.1.0"
+description = "Freight spot-rate prediction (Spotter AI ML assessment)"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "catboost>=1.2",
+    "jupyter>=1.1",
+    "lightgbm>=4.5",
+    "matplotlib>=3.8,<4",
+    "numpy>=1.26,<3",
+    "pandas>=2.0,<3",
+    "pyarrow>=15",
+    "scikit-learn>=1.5",
+    "seaborn>=0.13",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14.0"]
+build-backend = "uv_build"

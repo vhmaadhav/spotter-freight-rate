@@ -1,0 +1,10 @@
+import pandas as pd, numpy as np, warnings; warnings.filterwarnings('ignore')
+exec(open('notebooks/eda4.py').read().split("print('overall")[0])
+c=tr[clean]; d=c.groupby('date').agg(res=('res','mean'),mi=('market_index','mean'),qs=('quote_signal','mean'))
+print('lag xcorr res(t) ~ mi(t-k):',{k:round(d.res.corr(d.mi.shift(k)),3) for k in [-28,-14,-7,0,7,14,28,42]})
+dd=d.diff(); print('diff corr', round(dd.res.corr(dd.mi),3))
+# detrended: deviation from 30d rolling mean
+print('dev-from-30d corr', round((d.res-d.res.rolling(30,center=True).mean()).corr(d.mi-d.mi.rolling(30,center=True).mean()),3))
+print('half-year split corr', d[:'2025-05'].res.corr(d[:'2025-05'].mi).round(3), d['2025-06':].res.corr(d['2025-06':].mi).round(3))
+print('slope H1', np.polyfit(np.log(d[:'2025-05'].mi),d[:'2025-05'].res,1).round(3),' slope H2', np.polyfit(np.log(d['2025-06':].mi),d['2025-06':].res,1).round(3))
+d.to_csv('notebooks/daily_res_mi.csv')
