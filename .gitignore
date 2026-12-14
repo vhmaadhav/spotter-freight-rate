@@ -1,19 +1,32 @@
-# data: assessment files are Spotter's; place them in data/ (see README)
+# Assessment data is Spotter's: place the files in data/ (see README)
 data/*.csv
 assessment/
-models/
-scorer_results/
+
+# Generated / large artifacts
+models/*
+!models/.gitkeep
+scorer_results/*
+!scorer_results/candidate_december.png
+reports/validation_with_intervals.csv
+reports/oot_predictions.parquet
+reports/latex/*
+!reports/latex/report.tex
 *.parquet
 notebooks/*.csv
-# python
+
+# Personal notes, not part of the submission
+private/
+/*.md
+!README.md
+
+# Tooling
+slides/node_modules/
+slides/package-lock.json
 __pycache__/
 *.pyc
 .venv/
 .ipynb_checkpoints/
 catboost_info/
+.pytest_cache/
 .DS_Store
-
-# scraped research sources (third-party content)
-/*.md
-!README.md
-docs/sources/
+.claude/

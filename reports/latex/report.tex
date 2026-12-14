@@ -1,0 +1,234 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[a4paper,margin=2.1cm,top=2cm,bottom=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{charter}
+\usepackage[scaled=0.92]{helvet}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage[most]{tcolorbox}
+\usepackage[colorlinks=true,linkcolor=teal1,urlcolor=teal1,citecolor=teal1]{hyperref}
+
+\definecolor{teal1}{HTML}{064A56}
+\definecolor{teal2}{HTML}{2A8C99}
+\definecolor{coral}{HTML}{E4572E}
+\definecolor{muted}{HTML}{5B6B70}
+\definecolor{tint}{HTML}{EEF5F6}
+
+\graphicspath{{../figures/}{../../scorer_results/}}
+
+\titleformat{\section}{\sffamily\Large\bfseries\color{teal1}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\sffamily\normalsize\bfseries\color{teal1}}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\captionsetup{font={small,sf},labelfont={bf,color=teal1},skip=4pt}
+\setlist{itemsep=2pt,topsep=3pt,leftmargin=1.3em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.18}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\sffamily\footnotesize\color{muted}Freight rate prediction \textperiodcentered{} Spotter AI MLE assessment}
+\fancyfoot[R]{\sffamily\footnotesize\color{muted}\thepage}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newtcolorbox{keybox}{colback=tint,colframe=tint,arc=2mm,boxrule=0pt,left=8pt,right=8pt,top=6pt,bottom=6pt}
+
+\begin{document}
+
+% ------------------------------------------------------------------ title
+{\sffamily
+{\color{muted}\small Spotter AI \textperiodcentered{} Machine Learning Engineer assessment}\\[2pt]
+{\color{teal1}\LARGE\bfseries Predicting truckload spot rates}\\[4pt]
+{\normalsize Maadhav \quad\textperiodcentered\quad \href{https://github.com/vhmaadhav/spotter-freight-rate}{github.com/vhmaadhav/spotter-freight-rate}}
+}
+\vspace{6pt}
+
+\begin{keybox}
+\sffamily
+\begin{tabularx}{\linewidth}{@{}*{4}{>{\raggedright\arraybackslash}X}@{}}
+{\color{teal1}\Large\bfseries \$88.91 $\to$ \$33.37} & {\color{teal1}\Large\bfseries 1.41\%} & {\color{teal1}\Large\bfseries $-$22\%} & {\color{teal1}\Large\bfseries 0.91} \\
+\footnotesize error per load: stock model $\to$ final ($-$62\%) & \footnotesize MAPE on four unseen future months & \footnotesize error on cities never seen in training & \footnotesize adversarial AUC: train vs Nov--Dec shift is real
+\end{tabularx}
+\end{keybox}
+
+\textbf{Summary.} The labelled data runs January--October 2025 and the 12{,}000 loads to price are in November--December, so this is a forecast. I validated it as one: an expanding-window, rolling-origin split that always trains on the past and tests on the next unseen month, plus a held-out-city check for the 12\% of November--December loads that come from cities absent from training. Exploring the data turned up two planted traps. \code{quote\_signal} is a near-exact copy of the label in some months, its mirror image in others, and pure noise in August and November--December. \code{market\_index} genuinely moves rates, but its level drifts, so tree models mis-extrapolate it. Removing the first and modelling the second with a small robust linear \emph{time model}, with tree models handling the \emph{lane}, cuts out-of-time error by 62\%. Pretrained tabular foundation models, fine-tuning and an RL-based blend were benchmarked on the same split; they were kept only where they earned it.
+
+% ------------------------------------------------------------------ 1
+\section{Data and key findings}
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Labelled data} & 48{,}000 loads, 1 Jan -- 31 Oct 2025 (about 4{,}800 a month); 64 cities, 4{,}014 lanes; Dry Van 57\%, Reefer 25\%, Flatbed 18\%. \\
+\textbf{To predict} & 12{,}000 loads, 1 Nov -- 31 Dec 2025, plus 31 December days for one fixed lane. No December exists in training. \\
+\textbf{Target} & \code{posted\_rate} in \$, median \$2{,}031. Distance alone has Spearman 0.98 with log rate; rate per mile falls from $\approx$\$2.9 under 150 mi to $\approx$\$1.9 over 2{,}500 mi. \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Finding 1: \code{quote\_signal} leaks the label, then stops}
+Month by month, \code{quote\_signal} tracks rate per mile almost perfectly (Jan, Feb, Mar, Jun, Sep: $r\approx+0.93$, every clean row within 5\%), then flips to a mirrored copy (Apr, May, Jul, Oct: $r\approx-0.95$), and in August and in November--December it is uncorrelated with anything (Figure~\ref{fig:qs}). Pooled over the year the correlation is close to zero, which is why it is easy to miss. A model that uses it learns a relationship that does not exist when it has to predict. \textbf{Decision: drop it.}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{f1_quote_signal}
+\caption{Correlation of \code{quote\_signal} with rate per mile (A) and with distance (B), by month. B can be computed without labels, so it shows that Nov--Dec behave like August, the noise month.}
+\label{fig:qs}
+\end{figure}
+
+\subsection{Finding 2: \code{market\_index} is real but drifts}
+Daily market moves show up in rates on the same day (daily correlation 0.70; day-over-day changes 0.71), so the feature carries real signal. But rates also trend up about 7.5\% a year, while the index cycles: the index in September is as low as in January, yet rates are much higher (Figure~\ref{fig:mi}). Trees can only map an index value to a rate they have already seen, so they price September like January. In early experiments, giving trees the raw index roughly doubled out-of-time error (\$44 $\to$ \$89), and monotone or trailing-mean versions did not help either. The adversarial classifier confirms it: train vs Nov--Dec are separable with AUC 0.91, driven 59\% by \code{market\_index}; without the market columns the AUC drops to 0.56.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{f2_market_index}
+\caption{Daily \code{market\_index} (amber) and lane-adjusted rate level (teal, 7-day mean). Short-term moves line up; the long-term level does not.}
+\label{fig:mi}
+\end{figure}
+
+\subsection{Finding 3: a quarter-end ramp}
+In March, June and September rates climb through the month and drop on the 1st of the next quarter. The rise is larger for Flatbed ($\approx$6.7\% by month end) and Reefer ($\approx$4.7\%) than Dry Van ($\approx$2.5\%). December is also a quarter-end month, so this is the one learned pattern that speaks directly to the December chart. It is an extrapolation from three quarters and is stated as such in Section~\ref{sec:dec}.
+
+\subsection{Data-quality issues and fixes}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{4.6cm}>{\raggedright}p{2.6cm}X@{}}
+\toprule
+\textbf{Issue} & \textbf{Size} & \textbf{Fix} \\
+\midrule
+Rate outliers (some 3--13$\times$ or under a third of the lane norm) & 1{,}716 rows (3.6\%) more than $\approx$25\% off a robust fit & Two-pass robust detector (Huber-loss model, then MAD threshold). Excluded from training; metrics reported with and without them. \\
+Negative weights (sign flips) & 292 & Absolute value + flag. \\
+Weights capped at 47{,}500 lb & 1{,}204 & Kept, with a flag. \\
+Missing weight / \code{market\_index} & 300 / 374 & Flags; \code{market\_index} filled with that day's mean. \\
+Distance much longer than straight line & $\approx$110 rows & Not an error: a 70-mile minimum distance, and rates follow it. Kept. \\
+Cities unseen in training & 8 cities, 12.1\% of Nov--Dec & No city IDs. Lanes are described by coordinates, geometry and distance, which carry over to new cities. \\
+\bottomrule
+\end{tabularx}
+
+% ------------------------------------------------------------------ 2
+\section{Validation and split}
+\label{sec:val}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.92\linewidth]{f3_split}
+\caption{Expanding-window rolling-origin folds. Every fold trains only on months before the test month.}
+\end{figure}
+
+The split mirrors how the model is used: fit on everything up to a date, price the following weeks. I used four expanding-window folds with July, August, September and October as test months. Everything that learns from labels (outlier detection, the time model, the lane models and their encodings) is refit inside each fold on that fold's training months only; blend weights are scored leave-one-fold-out. Four checks back the choice up:
+
+\begin{enumerate}[label=\textbf{\arabic*.}]
+\item \textbf{Rolling origin (primary).} Four test months, each a different regime: July has a sharp market drop, August is the \code{quote\_signal} noise month (the closest twin of Nov--Dec), September is a quarter-end, October is the most recent. Model choices were made on the average over all four.
+\item \textbf{City holdout.} Eight cities are hidden completely from training (three random draws), mimicking the unseen cities in Nov--Dec. Using city IDs costs \$48.94; coordinate features bring it to \$37.97.
+\item \textbf{Adversarial validation.} A classifier separating training rows from Nov--Dec rows reaches AUC 0.91 with all features but 0.56 without the market columns, so the shift lives in \code{market\_index}, \code{quote\_signal} and the calendar, not in the lanes.
+\item \textbf{Random k-fold, as a warning.} Shuffled 5-fold CV reports \$28.11, which looks better than any honest number here. It is optimistic because it lets the model see the future and the leaked months.
+\end{enumerate}
+
+\textbf{Metrics.} The hidden metric is unknown, so I report MAE, RMSE and MAPE, each on all rows and on \emph{clean} rows (outliers removed). The outliers dominate the all-row numbers ($\approx$\$89 for every reasonable model), so model comparisons use the clean rows, where differences are visible.
+
+% ------------------------------------------------------------------ 3
+\section{Model}
+
+The model separates \emph{when} from \emph{where}. On log rate:
+\[
+\log r_i \;=\; \underbrace{\beta_1\,\overline{mi}_{d} + \beta_2\,(mi_i-\overline{mi}_{d}) + \beta_3\,t + \textstyle\sum_{e}\gamma_e\,q_{d}\,\mathbb{1}[\text{eq}_i=e] + \delta^\top \text{dow}_d}_{\text{time model: robust linear (Huber)}} \;+\; \underbrace{f(\text{lane}_i)}_{\text{lane model}} + \varepsilon_i
+\]
+where $\overline{mi}_d$ is the day's mean \code{market\_index}, $t$ is time in years, $q_d$ is the fraction of a quarter-end month elapsed (0 otherwise), and dow is a weekly sine/cosine. The time model is linear, so it extrapolates into Nov--Dec in a controlled way (fitted: $\beta_1=0.148$, $\beta_3=0.072$/year, $\gamma=0.025/0.067/0.047$ for Dry Van/Flatbed/Reefer). It is fitted on the residual of an out-of-fold lane model, so the two parts do not absorb each other's signal.
+
+The lane model $f$ sees only lane features that are known for any load: pickup and delivery coordinates, distance (and log, square root, inverse), straight-line distance, circuity, bearing, equipment, cleaned weight and its flags. Five learners fit it: LightGBM and XGBoost (monotone increasing in distance), CatBoost, TabM (a neural ensemble trained from scratch) and TabICLv2 (a pretrained tabular foundation model) with a small fine-tuned residual adapter. Their predictions are blended with weights fitted on the out-of-time folds (they came out nearly equal, 0.20--0.21 each). The final model is refit on all of January--October.
+
+% ------------------------------------------------------------------ 4
+\section{Results: the comparison ladder}
+
+Every approach was run on the same four folds (Figure~\ref{fig:ladder}, Table~\ref{tab:ladder}).
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{f4_ladder}
+\caption{Clean-row MAE averaged over the four out-of-time folds.}
+\label{fig:ladder}
+\end{figure}
+
+\begin{table}[H]\centering\small\sffamily
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Stage & Model & MAE clean & MAPE clean & RMSE clean & MAE all \\
+\midrule
+Stock & LightGBM, all raw columns & \$88.91 & 3.54\% & \$133.2 & \$140.79 \\
+Stock & Pretrained TabICLv2, zero-shot, raw & \$75.26 & 3.10\% & \$100.8 & \$127.87 \\
+From scratch & XGBoost & \$34.04 & 1.44\% & \$48.5 & \$90.43 \\
+From scratch & CatBoost & \$34.10 & 1.45\% & \$48.5 & \$90.31 \\
+From scratch & LightGBM & \$34.68 & 1.47\% & \$49.5 & \$91.11 \\
+From scratch & TabM (neural) & \$35.25 & 1.48\% & \$50.4 & \$91.51 \\
+Post-training & TabICLv2 zero-shot $\to$ + fine-tuned adapter & \$35.78 $\to$ \$34.55 & 1.44\% & \$49.8 & \$89.26 \\
+Post-training & TabPFN-v2 zero-shot $\to$ full fine-tune & \$36.03 $\to$ \$36.55 & 1.53\% & \$52.4 & \$90.85 \\
+Ensemble & RL weight router (policy gradient) & \$33.40 & 1.41\% & \$47.7 & \$89.45 \\
+\rowcolor{tint}\textbf{Final} & \textbf{Static 5-model blend} & \textbf{\$33.37} & \textbf{1.41\%} & \textbf{\$47.7} & \textbf{\$89.38} \\
+\bottomrule
+\end{tabular}
+\caption{Four-fold out-of-time results. ``Clean'' excludes the 3.6\% outlier rows.}
+\label{tab:ladder}
+\end{table}
+
+\textbf{What this shows.}
+\begin{itemize}
+\item \textbf{The data work is the result.} Going from raw columns to cleaned features with the time/lane split removes 62\% of the error. All the trained model families then land within \$2 of each other.
+\item \textbf{Post-training a pretrained model helped a little, done carefully.} A small adapter fine-tuned on TabICLv2's out-of-fold residuals improved it by \$1.24 in every fold and was the best single model in October. Full-weight fine-tuning of TabPFN-v2 made it \emph{worse} (+\$0.52), consistent with a pretrained prior being overwritten by a small, noisy training set.
+\item \textbf{RL did not earn a place.} A policy-gradient router that picks blend weights per load matched the static blend (\$33.40 vs \$33.37) without beating it, so the simpler static blend ships.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.49\linewidth]{f5_folds}\hfill
+\includegraphics[width=0.49\linewidth]{f6_cities}
+\caption{Left: the final blend is stable in every test month, while stock models swing by \$40. Right: error on cities hidden from training.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.62\linewidth]{f7_error_distance}
+\caption{Error by distance. Dollar error grows with the price of the load, but stays about 1.4\% of the rate across bands and equipment (Dry Van 1.39\%, Reefer 1.41\%, Flatbed 1.46\%).}
+\end{figure}
+
+% ------------------------------------------------------------------ 5
+\section{The December chart}
+\label{sec:dec}
+
+The December inputs give only the lane and the date. Coordinates come from the city table built from the training data. The day's \code{market\_index} comes from the December rows of \code{validation.csv}: it is an input there, not a label, so using it is legitimate. \code{quote\_signal} is not used.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{candidate_december}
+\caption{The fixed December chart produced by the provided \code{score.py}.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{f8_december}
+\caption{The same predictions with 80\% and 90\% conformal intervals (empirical coverage on held-out folds: 79.8\% and 89.8\%).}
+\end{figure}
+
+\textbf{Reading the curve.} Predictions run from \$830 to \$877 ($\approx$\$2.31--2.44 per mile). The weekly rhythm follows the daily \code{market\_index}; the upward drift is the quarter-end ramp. Two honest limits: (1) with no December in training, no Christmas or New Year dip is learned, so 24--26 and 31 December are probably too high; (2) the quarter-end ramp is extrapolated from three quarters. For context, DAT reported December 2025 dry-van spot rates up about \$0.20 per mile on November, so the direction of the curve matches the real market.
+
+% ------------------------------------------------------------------ 6
+\section{Other checks}
+\begin{itemize}
+\item \textbf{Pretrained time-series model.} Chronos-2 (zero-shot) forecasting the daily rate level out of time: 1.92\% error (1.75\% with \code{market\_index} as a covariate), against 0.53\% for the robust linear time model. The structure here is simple enough that a small explicit model wins.
+\item \textbf{A second dataset.} The same pipeline on a public freight-forwarding dataset (Hugging Face \code{CtrlAltDEviL/\allowbreak freight\_forwarding}; train 2024, test Jan--Apr 2025): stock LightGBM \$243 $\to$ blend \$230 ($-$5\%). The gain is modest; that problem is far noisier and from a different domain, so it shows the pipeline runs unchanged rather than proving the same uplift.
+\end{itemize}
+
+% ------------------------------------------------------------------ 7
+\section{Reproducing}
+\begin{tcolorbox}[colback=tint,colframe=tint,boxrule=0pt,arc=2mm]
+\small\ttfamily
+uv sync\\
+uv run python -m spotter\_freight.train \quad\# all checks + final model\\
+uv run python -m spotter\_freight.predict \quad\# validation\_predictions.csv + December file\\
+uv run python score.py --predictions validation\_predictions.csv \textbackslash\\
+\hspace*{2em}--december-predictions data/december\_chart\_inputs.csv
+\end{tcolorbox}
+Training runs on CPU; the full comparison including the pretrained models was also run on a single cloud GPU (\code{scripts/modal\_gpu\_run.py}). Seeds are fixed; \code{uv.lock} pins every dependency.
+
+\textbf{Limitations and next steps.} No holiday effects can be learned without December history; a production system would add a holiday calendar learned from prior years. The outlier rule is a judgement call (it removes 3.6\% of rows); if Spotter's metric includes such rows, all models pay the same \$55 penalty. With live data, the time model should be refit weekly, and the conformal intervals give a direct way to flag loads whose quotes need human review.
+
+\end{document}

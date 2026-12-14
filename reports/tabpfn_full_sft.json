@@ -1,0 +1,35 @@
+{
+  "method": "tabpfn.finetuning.FinetunedTabPFNRegressor (full-weight transformer gradient SFT)",
+  "tabpfn_zeroshot_summary": {
+    "all_mae": 90.4351,
+    "all_rmse": 624.8732,
+    "all_mape": 0.0429,
+    "all_p95": 126.2141,
+    "clean_mae": 36.0304,
+    "clean_rmse": 51.6092,
+    "clean_mape": 0.0151,
+    "clean_p95": 111.2172
+  },
+  "tabpfn_full_weight_sft_summary": {
+    "all_mae": 90.8455,
+    "all_rmse": 624.9246,
+    "all_mape": 0.0427,
+    "all_p95": 126.8552,
+    "clean_mae": 36.5484,
+    "clean_rmse": 52.424,
+    "clean_mape": 0.0153,
+    "clean_p95": 111.4187
+  },
+  "per_fold_zeroshot_mae": [
+    35.51,
+    33.22,
+    35.01,
+    40.39
+  ],
+  "per_fold_full_sft_mae": [
+    36.41,
+    33.23,
+    35.44,
+    41.11
+  ]
+}

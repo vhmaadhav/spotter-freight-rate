@@ -1,0 +1,13 @@
+month,split,n_rows,corr_qs_rpm,corr_qs_log_dist,qs_mean,qs_std,regime
+1,train,4918,0.9269,-0.8201,2.0684,0.2503,direct_leakage (+rpm)
+2,train,4337,0.9504,-0.8145,2.0971,0.2517,direct_leakage (+rpm)
+3,train,5036,0.946,-0.7942,2.1795,0.2729,direct_leakage (+rpm)
+4,train,4819,-0.9504,0.808,1.9634,0.2604,inverted_leakage (4.15-rpm)
+5,train,4913,-0.9839,0.8242,1.9128,0.2658,inverted_leakage (4.15-rpm)
+6,train,4783,0.9161,-0.7976,2.296,0.2889,direct_leakage (+rpm)
+7,train,4912,-0.9209,0.8078,1.923,0.2651,inverted_leakage (4.15-rpm)
+8,train,4759,-0.0176,0.0173,2.0522,0.2227,pure_noise_canary
+9,train,4670,0.9354,-0.803,2.1998,0.2799,direct_leakage (+rpm)
+10,train,4853,-0.9327,0.8214,1.9428,0.2692,inverted_leakage (4.15-rpm)
+11,validation,5836,,0.009,2.0553,0.2203,pure_noise_validation
+12,validation,6164,,0.0125,2.0476,0.2193,pure_noise_validation
