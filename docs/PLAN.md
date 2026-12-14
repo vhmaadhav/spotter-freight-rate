@@ -78,3 +78,11 @@ From the email (14 Dec 2026, Ena @ Spotter), the PDF brief and `readme.md`:
 - Deadline for submission (the email gives none; links expire 21 Dec 2026).
 - Repo is private now: make it public at submission, or share with specific reviewers?
 - Should the assessment data be committed? Currently left out of git (it's Spotter's), and the README says where to place it.
+
+## 6. What the research adds ([research.md](research.md))
+
+- **Real December 2025 market (DAT, Jan 2026):** dry-van spot rates averaged $2.29/mi, up $0.20 from November and about 9% above Dec 2024. C.H. Robinson describes capacity tightening after Thanksgiving and before Christmas, then thin activity from Christmas to New Year. Expect the chart to sit at or slightly above November's level, not to fall.
+- **December chart approach:** the chart must be the model's own output, not a curve shaped by hand. Inputs: coordinates from the city table, and `quote_signal` per date from the validation file's December rows. The research assumed those values were missing, but they are given. DAT's +$0.20/mi is a sanity check only. If the model shows no December lift (it can't learn holidays with no December data), the report says so plainly instead of faking one.
+- **Validation:** the research agrees with section 3: forward-chaining monthly CV, adversarial validation with its AUC reported, strictly out-of-fold lane encodings.
+- **Extras worth the time:** error tables by equipment and distance band, and conformal prediction intervals (MAPIE). In the report, frame MAE in dollars as broker margin at risk.
+- **Reviewers grade the reasoning:** a clear, defensible write-up matters more than small accuracy gains.
